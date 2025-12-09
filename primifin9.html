@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PRIMICERIUS - FINANCE</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+body {
+    font-family: "Times New Roman", Times, serif;
+    background: #02162b;
+    color: #fff;
+    margin:0; padding:0;
+}
+h1 {text-align:center; font-weight:bold; margin:20px 0;}
+.timer, .remaining, #submitBtn {
+    position: fixed;
+    padding:8px 12px;
+    border-radius:6px;
+    font-weight:bold;
+    z-index: 100;
+}
+.timer { top:10px; right:10px; background:rgba(255,255,255,0.1);}
+.remaining { top:10px; left:10px; background:#fff; color:#012039;}
+#submitBtn { top:60px; right:10px; background:#0b74b6; border:none; cursor:pointer;}
+.container {max-width:1100px; margin:100px auto 50px auto; padding:0 15px;}
+.card {background: linear-gradient(180deg,#07294a,#08305a); padding:20px; border-radius:10px; box-shadow:0 8px 20px rgba(0,0,0,0.6);}
+table {width:100%; border-collapse:collapse; margin-top:15px;}
+th, td {padding:10px; border-bottom:1px solid rgba(255,255,255,0.1);}
+th {background:rgba(255,255,255,0.05);}
+input.weight {width:70px; padding:4px; border-radius:4px; border:none; background:rgba(255,255,255,0.1); color:#fff;}
+input[type="checkbox"] {transform:scale(1.5);}
+button {cursor:pointer; border:none; border-radius:6px;}
+.host-controls {display:flex; gap:10px; margin-bottom:10px;}
+.host-controls button {padding:8px 10px; background:#0b74b6; color:#fff;}
+.modal {position:fixed; inset:0; background:rgba(0,0,0,0.6); display:flex; justify-content:center; align-items:center; z-index:200;}
+.modal-content {background:#07294a; padding:25px; border-radius:10px; display:flex; flex-direction:column; align-items:center; gap:10px;}
+input {outline:none;}
+</style>
+</head>
+<body>
+
+<h1>PRIMICERIUS - FINANCE</h1>
+<div class="timer" id="timer">20:00</div>
+<div class="remaining">Remaining: <span id="remaining">10</span> Cr</div>
+<button id="submitBtn">Submit</button>
+
+<!-- Mode selection -->
+<div class="modal" id="modeModal">
+  <div class="modal-content">
+    <button id="participantBtn">Participant</button>
+    <button id="hostBtn">Host</button>
+  </div>
+</div>
+
+<!-- Team number modal -->
+<div class="modal" id="teamModal" style="display:none">
+  <div class="modal-content">
+    <div>Enter Team Number</div>
+    <input type="text" id="teamInput" placeholder="T01">
+    <div style="display:flex; gap:10px; margin-top:10px;">
+      <button id="teamSubmit">Continue</button>
+      <button id="teamCancel">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Host password modal -->
+<div class="modal" id="hostModal" style="display:none">
+  <div class="modal-content">
+    <div>Enter Host Password</div>
+    <input type="password" id="hostPass">
+    <div style="display:flex; gap:10px; margin-top:10px;">
+      <button id="hostLogin">Login</button>
+      <button id="hostCancelBtn">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div class="container">
+  <!-- Participant Table -->
+  <div class="card" id="participantCard" style="display:none;">
+    <table id="participantTable">
+      <thead>
+        <tr>
+          <th>Project</th>
+          <th>Country</th>
+          <th>Sector</th>
+          <th>Cost</th>
+          <th>Financial</th>
+          <th>Social</th>
+          <th>Environmental</th>
+          <th>✔</th>
+          <th>Weighted Score</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <!-- Host Table -->
+  <div class="card" id="hostCard" style="display:none;">
+    <div class="host-controls">
+      <button id="exportBtn">Export .xlsx</button>
+      <button id="clearBtn">Clear Data</button>
+      <button id="homeBtn">Home</button>
+    </div>
+    <table id="hostTable">
+      <thead>
+        <tr>
+          <th>Team</th>
+          <th>Project</th>
+          <th>Country</th>
+          <th>Cost</th>
+          <th>Remaining Capital</th>
+          <th>Weighted Score</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const PROJECTS=[
+  ["Electromotion","China","EV Manufacturing plant",4,9,5,8],
+  ["HelioGrid","Russia","Solar Energy Park",3,7,6,10],
+  ["Aeroflux","USA","Real Estate Redevelopment",3,8,4,3],
+  ["EduNova","Australia","Organic Farming Co-op",1,5,7,9],
+  ["Urbanvest","Denmark","Wind Turbine R&D",2,6,6,10],
+  ["Verdant Valley","Turkey","Cement Factory (Non-Green)",3,10,3,2],
+  ["Masom Edge","India","Rural Healthcare Chain",2,6,10,6],
+  ["VitalRoots","Germany","Tech for Education Startup",2,8,9,5]
+];
+const VIRTUAL_CAP=10;
+let remaining=VIRTUAL_CAP;
+let timerSec=20*60;
+let timerInterval=null;
+let currentTeam=null;
+
+// Elements
+const modeModal=document.getElementById('modeModal');
+const participantBtn=document.getElementById('participantBtn');
+const hostBtn=document.getElementById('hostBtn');
+const teamModal=document.getElementById('teamModal');
+const teamInput=document.getElementById('teamInput');
+const teamSubmit=document.getElementById('teamSubmit');
+const teamCancel=document.getElementById('teamCancel');
+const hostModalEl=document.getElementById('hostModal');
+const hostPass=document.getElementById('hostPass');
+const hostLogin=document.getElementById('hostLogin');
+const hostCancelBtn=document.getElementById('hostCancelBtn');
+
+const participantCard=document.getElementById('participantCard');
+const participantTableBody=document.querySelector('#participantTable tbody');
+const remainingEl=document.getElementById('remaining');
+const submitBtn=document.getElementById('submitBtn');
+
+const hostCard=document.getElementById('hostCard');
+const hostTableBody=document.querySelector('#hostTable tbody');
+const exportBtn=document.getElementById('exportBtn');
+const clearBtn=document.getElementById('clearBtn');
+const homeBtn=document.getElementById('homeBtn');
+const timerEl=document.getElementById('timer');
+
+function formatTime(sec){return Math.floor(sec/60).toString().padStart(2,'0')+":"+ (sec%60).toString().padStart(2,'0');}
+
+function startTimer(){timerEl.textContent=formatTime(timerSec); timerInterval=setInterval(()=>{timerSec--; timerEl.textContent=formatTime(timerSec); if(timerSec<=0){clearInterval(timerInterval); submitParticipant(); alert('Time up!');}},1000);}
+
+// Render participant table
+function renderParticipantTable(){
+  participantTableBody.innerHTML='';
+  PROJECTS.forEach((p,i)=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td>${p[0]}</td><td>${p[1]}</td><td>${p[2]}</td><td>${p[3]}</td><td>${p[4]}</td><td>${p[5]}</td><td>${p[6]}</td>`;
+    const chkTd=document.createElement('td'); chkTd.style.textAlign='center';
+    const chk=document.createElement('input'); chk.type='checkbox'; chk.dataset.idx=i;
+    chk.addEventListener('change',()=>{
+      let sum=0; document.querySelectorAll('#participantTable input[type="checkbox"]').forEach(c=>{if(c.checked) sum+=PROJECTS[c.dataset.idx][3];});
+      if(sum>VIRTUAL_CAP){chk.checked=false; alert('Selection exceeds 10 Cr'); return;}
+      remaining=VIRTUAL_CAP-sum; remainingEl.textContent=remaining;
+    });
+    chkTd.appendChild(chk); tr.appendChild(chkTd);
+
+    const wTd=document.createElement('td'); const wIn=document.createElement('input'); wIn.type='number'; wIn.className='weight'; wIn.min=0; wIn.step=0.1; wTd.appendChild(wIn); tr.appendChild(wTd);
+
+    participantTableBody.appendChild(tr);
+  });
+  remainingEl.textContent=remaining;
+}
+
+// Participant submit
+function submitParticipant(){
+  const selections=[];
+  participantTableBody.querySelectorAll('tr').forEach((tr,i)=>{
+    const chk=tr.querySelector('input[type="checkbox"]');
+    const w=tr.querySelector('input.weight').value;
+    if(chk.checked) selections.push({project:PROJECTS[i][0], country:PROJECTS[i][1], cost:PROJECTS[i][3], weighted:w?Number(w):''});
+  });
+  if(!currentTeam) currentTeam='ANON_'+Date.now();
+  const record={team:currentTeam, selections, remaining};
+  const all=JSON.parse(localStorage.getItem('primicerius')||'[]'); all.push(record); localStorage.setItem('primicerius', JSON.stringify(all));
+  alert('Submitted!');
+  location.reload();
+}
+
+// Host render
+function renderHostTable(){
+  hostTableBody.innerHTML='';
+  const all=JSON.parse(localStorage.getItem('primicerius')||'[]');
+  all.forEach(r=>{
+    if(r.selections.length===0){
+      const tr=document.createElement('tr'); tr.innerHTML=`<td>${r.team}</td><td>-</td><td>-</td><td>-</td><td>${r.remaining}</td><td>-</td>`; hostTableBody.appendChild(tr);
+    }else{
+      r.selections.forEach(s=>{
+        const tr=document.createElement('tr'); tr.innerHTML=`<td>${r.team}</td><td>${s.project}</td><td>${s.country}</td><td>${s.cost}</td><td>${r.remaining}</td><td>${s.weighted||'-'}</td>`; hostTableBody.appendChild(tr);
+      });
+    }
+  });
+}
+
+// Export XLSX
+function exportXLSX(){
+  const all=JSON.parse(localStorage.getItem('primicerius')||'[]'); const rows=[];
+  all.forEach(r=>{
+    if(r.selections.length===0) rows.push({Team:r.team, Project:'', Country:'', Cost:'', RemainingCapital:r.remaining, WeightedScore:''});
+    else r.selections.forEach(s=>{rows.push({Team:r.team, Project:s.project, Country:s.country, Cost:s.cost, RemainingCapital:r.remaining, WeightedScore:s.weighted||''})});
+  });
+  const ws=XLSX.utils.json_to_sheet(rows); const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Responses'); XLSX.writeFile(wb,'primicerius.xlsx');
+}
+
+// Event Listeners
+participantBtn.onclick=()=>{modeModal.style.display='none'; teamModal.style.display='flex';};
+hostBtn.onclick=()=>{modeModal.style.display='none'; hostModalEl.style.display='flex';};
+teamCancel.onclick=()=>{teamModal.style.display='none'; modeModal.style.display='flex';};
+teamSubmit.onclick=()=>{
+  if(!teamInput.value.trim()){alert('Enter team number'); return;}
+  currentTeam=teamInput.value.trim(); teamModal.style.display='none'; participantCard.style.display='block'; submitBtn.style.display='block'; timerEl.style.display='block'; remainingEl.parentElement.style.display='block';
+  renderParticipantTable(); startTimer();
+};
+hostCancelBtn.onclick=()=>{hostModalEl.style.display='none'; modeModal.style.display='flex';};
+hostLogin.onclick=()=>{
+  if(hostPass.value==='primifin1918'){ hostModalEl.style.display='none'; hostCard.style.display='block'; renderHostTable();}
+  else{alert('Wrong password');}
+};
+submitBtn.onclick=submitParticipant;
+exportBtn.onclick=exportXLSX;
+clearBtn.onclick=()=>{
+  if(confirm('Are you sure you want to clear ALL submissions?')){
+    if(confirm('This action cannot be undone. Confirm again?')){
+      localStorage.removeItem('primicerius'); renderHostTable(); alert('All data cleared.');
+    }
+  }
+};
+homeBtn.onclick=()=>{location.reload();};
+</script>
+</body>
+</html>
